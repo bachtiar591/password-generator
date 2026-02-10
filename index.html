@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Secure Password Generator</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 30px;
+      max-width: 420px;
+      margin: auto;
+    }
+    label {
+      display: block;
+      margin-top: 10px;
+    }
+    button {
+      margin-top: 12px;
+      padding: 10px;
+      width: 100%;
+    }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 8px;
+      margin-top: 8px;
+      font-size: 16px;
+    }
+    .btn-generate {
+  background-color: #28a745;
+  color: white;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.btn-generate:hover {
+  background-color: #218838;
+}
+
+.btn-generate:active {
+  background-color: #1e7e34;
+}
+
+  </style>
+</head>
+<body>
+
+<h2>Secure Password Generator</h2>
+
+<label>
+  Panjang Password:
+  <input type="number" id="length" value="12" min="4">
+</label>
+
+<label><input type="checkbox" id="uppercase" checked> Huruf Kapital</label>
+<label><input type="checkbox" id="numbers" checked> Angka</label>
+<label><input type="checkbox" id="symbols"> Karakter Khusus</label>
+
+<button class="btn-generate" onclick="generatePassword()">
+  Generate Password
+</button>
+<button onclick="copyPassword()">Copy Password</button>
+
+<input type="text" id="result" placeholder="Password" readonly>
+
+<script>
+const generatedPasswords = new Set();
+const SECRET_KEY = "my-super-secret-key";
+
+/* =========================
+   UTIL ENKRIPSI
+========================= */
+
+async function getKey() {
+  const encoder = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(SECRET_KEY),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+
+  return crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: encoder.encode("salt"),
+      iterations: 100000,
+      hash: "SHA-256"
+    },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"]
+  );
+}
+
+async function encrypt(text) {
+  const encoder = new TextEncoder();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await getKey();
+
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    encoder.encode(text)
+  );
+
+  return {
+    iv: Array.from(iv),
+    data: Array.from(new Uint8Array(encrypted))
+  };
+}
+
+/* =========================
+   GENERATE PASSWORD
+========================= */
+
+async function generatePassword() {
+  const length = parseInt(document.getElementById("length").value);
+  const useUppercase = document.getElementById("uppercase").checked;
+  const useNumbers = document.getElementById("numbers").checked;
+  const useSymbols = document.getElementById("symbols").checked;
+
+  let chars = "abcdefghijklmnopqrstuvwxyz";
+  if (useUppercase) chars += "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  if (useNumbers) chars += "0123456789";
+  if (useSymbols) chars += "!@#$%^&*()_+-=[]{}";
+
+  if (!chars) {
+    alert("Pilih minimal satu jenis karakter!");
+    return;
+  }
+
+  let password;
+  do {
+    password = "";
+    for (let i = 0; i < length; i++) {
+      password += chars[Math.floor(Math.random() * chars.length)];
+    }
+  } while (generatedPasswords.has(password));
+
+  generatedPasswords.add(password);
+  document.getElementById("result").value = password;
+
+  const encrypted = await encrypt(password);
+  saveToLocalStorage(encrypted);
+}
+
+/* =========================
+   LOCAL STORAGE
+========================= */
+
+function saveToLocalStorage(encryptedPassword) {
+  const saved = JSON.parse(localStorage.getItem("passwords")) || [];
+  saved.push(encryptedPassword);
+  localStorage.setItem("passwords", JSON.stringify(saved));
+}
+
+/* =========================
+   COPY TO CLIPBOARD
+========================= */
+
+function copyPassword() {
+  const password = document.getElementById("result").value;
+  if (!password) return alert("Belum ada password!");
+
+  navigator.clipboard.writeText(password)
+    .then(() => alert("Password berhasil disalin!"))
+    .catch(() => alert("Gagal menyalin password"));
+}
+</script>
+
+</body>
+</html>
